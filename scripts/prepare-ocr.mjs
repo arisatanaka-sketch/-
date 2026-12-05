@@ -6,6 +6,8 @@ const project=fileURLToPath(new URL('../',import.meta.url)),output=path.join(pro
 await mkdir(output,{recursive:true});
 for(const name of ['ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])await copyFile(path.join(project,'node_modules/onnxruntime-web/dist',name),path.join(output,name));
 const models={
+  'ppocr-en-v4.onnx':'5ca59a096cf493d5fd5044b9ccc1bdea9229fbcf656bd76040ff80a00201ee16',
+  'ppocr-en-dict.txt':'a42bfb563dbbf7e2e9ede54dfa051473ca9010b4edfe64b370d570b42f38bd40',
   'ppocr-det-v4.onnx':'d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9',
   'ppocr-japan-v4.onnx':'e1075a67dba758ecfc7ebc78a10ae61c95ac8fb66a9c86fab5541e33f085cb7a',
   'ppocr-japan-dict.txt':'1dcfcb41eec90576a945b3084f22ade11ced506e24f14879245b071698f308e8',

@@ -17,3 +17,17 @@ https://github.com/RapidAI/RapidOCR/blob/main/python/rapidocr/default_models.yam
 `npm run prepare:ocr` validates every model/dictionary checksum before copying assets. The dictionary is a character vocabulary, not a racing-word correction list. OCR output is not replaced with expected words or test transcriptions.
 
 The final space-only dictionary entry is intentional. Preserve the exact bytes, including line endings; `.gitattributes` disables text conversion for this vocabulary.
+
+## Latin-letter recognition supplement
+
+The English PP-OCRv4 model and matching character vocabulary are copied byte-for-byte from `multilingual-purejs-ocr@1.0.1` (PaddleOCR model data, Apache-2.0):
+https://www.npmjs.com/package/multilingual-purejs-ocr/v/1.0.1
+
+Package integrity: `sha512-qsPkLqwgCiueO5NEvw0CKAmdZnjsZTcqg4NhQluYlIxQkHU3Xj2qWxhog1QyvUo8p8inK/66y3AFKMYFrF5dEg==`.
+
+| Local file | Package file | SHA-256 |
+| --- | --- | --- |
+| ppocr-en-v4.onnx | models/en_PP-OCRv4_rec_infer.onnx | 5ca59a096cf493d5fd5044b9ccc1bdea9229fbcf656bd76040ff80a00201ee16 |
+| ppocr-en-dict.txt | models/en_dict.txt | a42bfb563dbbf7e2e9ede54dfa051473ca9010b4edfe64b370d570b42f38bd40 |
+
+The browser loads this model only for Latin-letter text. It can refine letter case after the Japanese and English models agree on the letters, ignoring case and spacing. It cannot remove a logo prefix or replace a word. Case disagreement remains visible for review.

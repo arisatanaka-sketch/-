@@ -1,4 +1,4 @@
-import {decodeCaptionCtc,captionBoxes} from './caption-math.js';
+import {decodeCaptionCtc,captionBoxes,captionContexts,chooseCaptionReading,latinTextBounds} from './caption-math.js';
 import {prepareTelopCanvas} from './ocr-image.js';
 let captionRuntime;
 const unpackCaptionAsset=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
@@ -23,7 +23,7 @@ async function loadCaptionRuntime() {
   }
   const [detBytes,recBytes,dictBytes]=await Promise.all([model('ppocr-det-v4.onnx','captionDet'),model('ppocr-japan-v4.onnx','captionRec'),model('ppocr-japan-dict.txt','captionDict')]);
   const dictionary=new TextDecoder().decode(dictBytes).replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x!=='');dictionary.push(' ');
-  return {ort,dictionary,detBytes,recBytes,urls};
+  return {ort,dictionary,detBytes,recBytes,urls,model};
 }
 function resizeCaptionCanvas(source,width,height) {
   const c=document.createElement('canvas');c.width=width;c.height=height;c.getContext('2d').drawImage(source,0,0,width,height);return c;
@@ -43,14 +43,14 @@ function captionTensor(ort,source,detect=false) {
 export async function createCaptionOcrWorker(logger, {pageMode='auto'}={}) {
   logger?.({status:'loading models'});
   if(!captionRuntime)captionRuntime=loadCaptionRuntime().catch(error=>{captionRuntime=null;throw error;});
-  const runtime=await captionRuntime,{ort,dictionary}=runtime;let det,rec,closed=false,active=Promise.resolve();
+  const runtime=await captionRuntime,{ort,dictionary}=runtime;let det,rec,latin,latinDictionary,closed=false,active=Promise.resolve();
   try{
     det=await ort.InferenceSession.create(runtime.detBytes,{executionProviders:['wasm']});
     rec=await ort.InferenceSession.create(runtime.recBytes,{executionProviders:['wasm']});
   }catch(error){await det?.release();throw error;}
-  async function recognizeLine(canvas){
-    const tensor=captionTensor(ort,canvas),out=await rec.run({[rec.inputNames[0]]:tensor}),prediction=out[rec.outputNames[0]];
-    const decoded=decodeCaptionCtc(prediction.data,prediction.dims,dictionary);
+  async function recognizeLine(canvas,session=rec,characters=dictionary){
+    const tensor=captionTensor(ort,canvas),out=await session.run({[session.inputNames[0]]:tensor}),prediction=out[session.outputNames[0]];
+    const decoded=decodeCaptionCtc(prediction.data,prediction.dims,characters);
     tensor.dispose();for(const value of Object.values(out))value.dispose();return decoded;
   }
   return {
@@ -66,19 +66,58 @@ export async function createCaptionOcrWorker(logger, {pageMode='auto'}={}) {
       const regions=[];
       for(const box of boxes){
         if(closed)break;
-        const line=document.createElement('canvas');line.width=box.width;line.height=box.height;
-        line.getContext('2d').drawImage(source,box.x,box.y,box.width,box.height,0,0,line.width,line.height);
-        const original=await recognizeLine(prepareTelopCanvas(line,colorMode));if(!original.text.trim()||original.confidence<50)continue;
-        const alternative=await recognizeLine(prepareTelopCanvas(line,'fill'));
-        const compact=text=>text.normalize('NFKC').replace(/\s/g,'');
-        const disputed=alternative.confidence>=70&&compact(original.text)!==compact(alternative.text);
+        const cropLine=rect=>{
+          const canvas=document.createElement('canvas');canvas.width=rect.width;canvas.height=rect.height;
+          canvas.getContext('2d').drawImage(source,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);return canvas;
+        };
+        const line=cropLine(box),first=await recognizeLine(prepareTelopCanvas(line,colorMode));
+        let readingBox=box,clip={},candidates=[{...first,method:'検出した範囲'}];
+        const isLatin=text=>/^[\p{Script=Latin}\d\s.,'’&!?+()/_:–—-]+$/u.test(text)&&/[A-Za-z]/.test(text);
+        if(colorMode==='original'&&isLatin(first.text)){
+          const ctx=line.getContext('2d',{willReadFrequently:true}),bounds=latinTextBounds(ctx.getImageData(0,0,line.width,line.height));
+          if(bounds){
+            readingBox={x:box.x+bounds.x,y:box.y+bounds.y,width:bounds.width,height:bounds.height};
+            if(bounds.clippedLeft)clip.left=readingBox.x;
+            if(bounds.clippedRight)clip.right=readingBox.x+readingBox.width;
+            // The emblem wasn't text. Retain its original evidence image, but
+            // don't let its spurious letters vote against the isolated word.
+            if(bounds.removedGraphics)candidates=[];
+          }
+        }
+        if(colorMode==='original'){
+          for(const context of captionContexts(readingBox,source.width,source.height,boxes.filter(b=>b!==box),clip)){
+            if(closed)break;
+            if(readingBox===box&&JSON.stringify(context)===JSON.stringify(box))continue;
+            const value=await recognizeLine(cropLine(context));
+            candidates.push({...value,context,method:'周囲を含めて読取'});
+          }
+        }
+        if(closed)break;
+        let selected=chooseCaptionReading(candidates);
+        if(!selected.text.trim()||selected.confidence<50)continue;
+        if(isLatin(selected.text)){
+          if(!latin){
+            if(!runtime.latinAssets)runtime.latinAssets=Promise.all([runtime.model('ppocr-en-v4.onnx','latinRec'),runtime.model('ppocr-en-dict.txt','latinDict')]);
+            const [bytes,dict]=await runtime.latinAssets;
+            latinDictionary=new TextDecoder().decode(dict).split(/\r?\n/).filter(x=>x!=='');latinDictionary.push(' ');
+            latin=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']});
+          }
+          const english=await recognizeLine(cropLine(selected.context||readingBox),latin,latinDictionary);
+          const letters=text=>text.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+          // The English model may refine casing only after both models agree
+          // on all letters. It cannot add or remove an alleged logo prefix.
+          if(english.confidence>=90&&english.text!==selected.text&&letters(english.text)===letters(selected.text)){
+            const previous=selected;
+            selected={...english,disputed:previous.disputed||english.text!==previous.text,alternative:english.text!==previous.text?[previous.text,previous.alternative].filter(Boolean).join('\n'):previous.alternative};
+          }
+        }
         const thumbnail=resizeCaptionCanvas(line,Math.min(480,line.width),Math.max(1,Math.round(line.height*Math.min(480,line.width)/line.width)));
-        regions.push({...original,box,image:thumbnail.toDataURL('image/jpeg',.9),disputed,alternative:disputed?alternative.text:''});
+        regions.push({...selected,box,image:thumbnail.toDataURL('image/jpeg',.9),candidates:candidates.map(({text,confidence,method})=>({text,confidence,method}))});
       }
       return {data:{regions,text:regions.map(r=>r.text).join('\n'),confidence:regions.length?regions.reduce((s,r)=>s+r.confidence,0)/regions.length:0}};
       };
       active=operation();return active;
     },
-    async terminate(){if(closed)return;closed=true;await active.catch(()=>{});await Promise.all([det.release(),rec.release()]);},
+    async terminate(){if(closed)return;closed=true;await active.catch(()=>{});await Promise.all([det.release(),rec.release(),latin?.release()]);},
   };
 }

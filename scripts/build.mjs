@@ -14,7 +14,7 @@ const logic = modules.map(source => source.replace(/^import [^\n]*\n/gm,'').repl
 new Function(logic);
 const assets = {};
 assets.demo = (await readFile(path.join(root,'public/demo.mp4'))).toString('base64');
-for (const [key,name] of Object.entries({ortLibrary:'ort.wasm.min.js',ortMjs:'ort-wasm-simd-threaded.mjs',ortWasm:'ort-wasm-simd-threaded.wasm',captionDet:'ppocr-det-v4.onnx',captionRec:'ppocr-japan-v4.onnx',captionDict:'ppocr-japan-dict.txt'})) {
+for (const [key,name] of Object.entries({ortLibrary:'ort.wasm.min.js',ortMjs:'ort-wasm-simd-threaded.mjs',ortWasm:'ort-wasm-simd-threaded.wasm',captionDet:'ppocr-det-v4.onnx',captionRec:'ppocr-japan-v4.onnx',captionDict:'ppocr-japan-dict.txt',latinRec:'ppocr-en-v4.onnx',latinDict:'ppocr-en-dict.txt'})) {
   assets[key] = (await readFile(path.join(root,'public/vendor/ocr',name))).toString('base64');
 }
 assets.notices = (await Promise.all(['MODEL-NOTICES.txt'].map(name=>readFile(path.join(root,'public/vendor/ocr',name),'utf8')))).join('\n\n');
@@ -38,5 +38,5 @@ for(const name of webFiles){
   else await copyFile(path.join(root,'public',name),path.join(root,'dist',name));
 }
 await mkdir(path.join(root,'dist/vendor/ocr'),{recursive:true});
-for(const name of ['ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm','ppocr-det-v4.onnx','ppocr-japan-v4.onnx','ppocr-japan-dict.txt','MODEL-NOTICES.txt'])await copyFile(path.join(root,'public/vendor/ocr',name),path.join(root,'dist/vendor/ocr',name));
+for(const name of ['ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm','ppocr-det-v4.onnx','ppocr-japan-v4.onnx','ppocr-japan-dict.txt','ppocr-en-v4.onnx','ppocr-en-dict.txt','MODEL-NOTICES.txt'])await copyFile(path.join(root,'public/vendor/ocr',name),path.join(root,'dist/vendor/ocr',name));
 console.log('Created dist/index.html for web hosting and dist/keiba-proof.html for download.');

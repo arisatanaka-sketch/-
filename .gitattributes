@@ -1,2 +1,2 @@
 # The model vocabulary includes a significant space-only character entry.
-models/ppocr-japan-dict.txt -text -diff
+models/*dict.txt -text -diff
