@@ -8,7 +8,7 @@ const read = name => readFile(path.join(root, 'public', name), 'utf8');
 const [template, css, favicon] = await Promise.all(['index.html', 'style.css', 'favicon.svg'].map(read));
 // The downloadable version makes no font/asset requests and needs no server.
 const styles = css.replace(/^@import\s+url\([^\n]+\);\s*/m, '');
-const modules = await Promise.all(['checker.js','video-utils.js','media-loader.js','ocr-image.js','caption-math.js','caption-ocr.js','video.js','app.js'].map(read));
+const modules = await Promise.all(['checker.js','video-utils.js','media-loader.js','ocr-image.js','caption-math.js','caption-tracking.js','caption-ocr.js','video.js','app.js'].map(read));
 const logic = modules.map(source => source.replace(/^import [^\n]*\n/gm,'').replace(/^export /gm,'')).join('\n');
 // Compile without executing so a broken browser bundle cannot be published.
 new Function(logic);
@@ -32,7 +32,7 @@ await writeFile(path.join(root, 'dist', 'keiba-proof.html'), html);
 const assetVersion=createHash('sha256').update(modules.join('\n')+css).digest('hex').slice(0,12);
 const webHtml=template.replace('/app.js','/app.js?v='+assetVersion).replace('/style.css','/style.css?v='+assetVersion).replace(/(href|src)="\/(?!\/)/g,(_,attribute)=>`${attribute}="./`);
 await writeFile(path.join(root, 'dist', 'index.html'), webHtml);
-const webFiles=['app.js','checker.js','video-utils.js','media-loader.js','ocr-image.js','caption-math.js','caption-ocr.js','video.js','style.css','favicon.svg','demo.mp4'];
+const webFiles=['app.js','checker.js','video-utils.js','media-loader.js','ocr-image.js','caption-math.js','caption-tracking.js','caption-ocr.js','video.js','style.css','favicon.svg','demo.mp4'];
 for(const name of webFiles){
   if(name.endsWith('.js'))await writeFile(path.join(root,'dist',name),(await read(name)).replace(/from '(\.\/[^']+\.js)'/g,(_,url)=>`from '${url}?v=${assetVersion}'`));
   else await copyFile(path.join(root,'public',name),path.join(root,'dist',name));

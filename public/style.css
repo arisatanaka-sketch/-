@@ -768,3 +768,17 @@ dialog p { color: #647e51; font-size: 12px; line-height: 1.9; }
   .video-caption-issue button { font-size: 11px; min-height: 34px; }
   .video-caption-issue small { font-size: 11px; }
 }
+
+.video-review-filters { flex-wrap: wrap; }
+.video-exclusion-overlays { position: absolute; inset: 0; pointer-events: none; }
+.video-exclusion-box { position: absolute; border: 2px solid #bd554a; background: #bd554a22; border-radius: 3px; }
+.video-exclusion-box span { display: block; width: max-content; max-width: 100%; background: #a7433b; color: #fff; font-size: 11px; padding: 3px 6px; }
+.video-exclusions:empty { display: none; }
+.video-exclusion-setting { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; padding: 12px; border: 1px solid #e1b6b0; background: #fff8f6; border-radius: 7px; font-size: 12px; }
+.video-exclusion-setting label { display: flex; align-items: center; gap: 5px; }
+.video-exclusion-setting input { width: 78px; padding: 7px; }
+.video-exclusion-setting button { padding: 7px 10px; }
+.video-caption-target { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: #7c815f; }
+.video-caption-target button { font-size: 12px; padding: 6px 10px; border: 1px solid #ced9c3; border-radius: 5px; }
+.video-caption-image .video-duration { display: block; font-size: 10px; margin-top: 4px; }
+.video-other-hint { padding: 12px 18px; color: #7b7052; background: #faf7ef; font-size: 12px; line-height: 1.8; }

@@ -21,3 +21,14 @@ The small red credit heading, punctuation, unusual fonts and unseen layouts rema
 The build versions JS module imports and CSS so existing browsers fetch the new engine. Hosted files use local models under the deployment subpath. The single-HTML download embeds the same runtime and models. File navigation is blocked by the managed browser policy, so its document is tested via a local HTTP response instead. Direct file:// operation remains unverified on a user's computer.
 
 Multiple decorative logos, small kana, stylized Latin letters, small text and missed detection remain limitations. Every result requires comparison with its image before export as confirmed text.
+
+
+## Continuous display tracking and picture-text filtering
+
+The review controller now tracks the same display by video coordinates, OCR reading and a 640-pixel grayscale frame atlas. Compatible OCR fluctuations can share one interval when local visual evidence agrees. A visible unchanged patch can bridge a missed detection. An observed blank or an overlapping replacement ends the track; different number sequences never merge. The original/other readings remain reviewable. Manual re-reading inside a known interval does not shorten or duplicate it, and human edits are retained.
+
+Unit checks cover repeated observations, spelling fluctuation, missed detections, blank-frame reappearance, changed numbers, overlapping detector duplicates, independent equal words, manual re-reading, exclusions and human edits. A controlled browser rendering checks that compression of identical text still matches while a one-character glyph change does not. These checks do not establish accuracy for arbitrary motion, fades or cuts in the user's original video.
+
+Default filtering prioritizes outlined/colored captions and moves plain-panel or logo-like results into a separate candidate list. This is an appearance heuristic, not semantic identification of screenshots. Candidates can be restored and the user can select all recognized text. A timed rectangle masks a user-selected picture before OCR; overlapping detections and active tracks are excluded during that interval.
+
+Actual-image-derived video UI checks cover continuous ranges, logo candidates, restoring and excluding rows, all-text mode, CSV target selection, a 0–1 second rectangle exclusion, resuming the caption at 1–2 seconds, removing the rectangle and mobile width. The newest screenshot examples of inserted web UI and counters are not available as original video frames in the workspace; no claim is made that those original sequences were run end-to-end.
