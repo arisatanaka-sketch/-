@@ -34,3 +34,21 @@ test('decode and unsupported errors give specific next steps',()=>{
   assert.match(videoLoadError({code:3}),/破損/);
   assert.match(videoLoadError({code:4}),/H\.264/);
 });
+test('recovers infinite recording duration and returns to the first frame before resolving',async()=>{
+  const video=new FakeVideo();let time=0;const seeks=[];const phases=[];
+  Object.defineProperty(video,'currentTime',{get:()=>time,set:value=>{
+    seeks.push(value);video.seeking=true;time=value===Number.MAX_SAFE_INTEGER?2.9:value;
+    if(value===Number.MAX_SAFE_INTEGER)video.duration=2.9;
+    queueMicrotask(()=>{video.seeking=false;video.dispatchEvent(new Event('seeked'));});
+  }});
+  video.onLoad=()=>{video.readyState=4;video.videoWidth=960;video.videoHeight=540;video.duration=Infinity;video.dispatchEvent(new Event('loadeddata'));};
+  const result=await loadBrowserVideo(video,'blob:recording',{onProgress:stage=>phases.push(stage)});
+  assert.equal(result.duration,2.9);assert.equal(video.currentTime,0);
+  assert.deepEqual(seeks,[Number.MAX_SAFE_INTEGER,0]);assert.ok(phases.includes('duration'));
+});
+test('unknown duration recovery can be canceled and its timer is cleaned up',async()=>{
+  const controller=new AbortController();const video=new FakeVideo();
+  video.onLoad=()=>{video.readyState=4;video.videoWidth=100;video.videoHeight=100;video.duration=Infinity;video.dispatchEvent(new Event('loadeddata'));};
+  const pending=loadBrowserVideo(video,'blob:recording',{signal:controller.signal});
+  controller.abort();await assert.rejects(pending,{name:'AbortError'});
+});

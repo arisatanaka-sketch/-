@@ -127,10 +127,14 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     if (review.url) URL.revokeObjectURL(review.url);
     review.url=URL.createObjectURL(file);
     video.hidden=false;v$('video-upload').hidden=true;v$('video-drop').classList.add('has-video');
-    v$('video-file-name').textContent=file.name;v$('video-file-meta').textContent='動画を読み込み中…';
+    v$('video-file-name').textContent=file.name;v$('video-file-meta').textContent=`${(file.size/1024/1024).toFixed(1)} MB · 動画を読み込み中…`;
+    v$('video-cancel-load').hidden=false;
     v$('video-crop-overlay').hidden=true;updateButtons();renderReview();message('動画を読み込んでいます…');
     try {
-      await loadBrowserVideo(video,review.url,{signal:review.loadAbort.signal});
+      await loadBrowserVideo(video,review.url,{signal:review.loadAbort.signal,onProgress:stage=>{
+        if(loadId!==review.loadId)return;
+        message(stage==='duration'?'映像は読み取れました。録画ファイルの再生時間を確認しています…':stage==='frame'?'動画の最初の画面を準備しています…':'動画ファイルの情報を読み込んでいます…');
+      }});
       if(loadId!==review.loadId)return;
       if (!Number.isFinite(video.duration)||video.duration<=0) throw new Error('動画の長さを取得できません。別形式で保存してお試しください。');
       review.ready=true;
@@ -138,6 +142,7 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
       v$('video-file-meta').textContent=`${formatVideoTime(video.duration,'.')} / ${video.videoWidth} × ${video.videoHeight}`;
       updateCrop();updateEstimate();updateButtons();message('動画を読み込みました。テロップの位置を指定し、「この画面を読む」または「テロップを読み取る」を押してください。');
     } catch(e) {if(loadId!==review.loadId||e.name==='AbortError')return;review.ready=false;v$('video-file-meta').textContent='再生できません';v$('video-crop-overlay').hidden=true;message(e.message,true);updateButtons();}
+    finally {if(loadId===review.loadId)v$('video-cancel-load').hidden=true;}
   }
   async function scanVideo(manual) {
     if(!review.ready||review.busy)return;
@@ -191,6 +196,13 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     }finally{clearTimeout(initialTimeout);if(review.worker){await review.worker.terminate();review.worker=null;}review.busy=false;review.abort=null;updateButtons();}
   }
   for(const id of ['video-choose','video-change'])v$(id).addEventListener('click',()=>v$('video-file').click());
+  v$('video-cancel-load').addEventListener('click',()=>{
+    review.loadAbort?.abort();video.pause();video.removeAttribute('src');video.load();
+    if(review.url){URL.revokeObjectURL(review.url);review.url=null;}
+    review.ready=false;v$('video-upload').hidden=false;video.hidden=true;v$('video-drop').classList.remove('has-video');
+    v$('video-file-meta').textContent='読み込みを中止しました';v$('video-crop-overlay').hidden=true;v$('video-crop-preview').hidden=true;
+    v$('video-cancel-load').hidden=true;message('動画の読み込みを中止しました。別の動画を選択できます。');updateButtons();
+  });
   v$('video-quick-title').addEventListener('click',async()=>{
     if(!review.ready||review.busy)return;
     setSelectionMode(false);

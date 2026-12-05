@@ -41,7 +41,7 @@
    <div class="video-work-grid">
     <section class="panel video-source-panel" aria-label="動画プレビュー">
      <div class="panel-heading"><h2><svg><use href="#i-video"/></svg>動画プレビュー</h2><button class="text-button" id="video-change">動画を選ぶ ↗</button><input id="video-file" type="file" accept="video/*,.mp4,.webm,.mov" hidden></div>
-     <div class="video-message" id="video-message" role="status">動画を選択してください。推奨形式はMP4（H.264）です。</div>
+     <div class="video-message" id="video-message" role="status">動画を選択してください。推奨形式はMP4（H.264）です。</div><div class="video-load-actions"><button class="secondary-button" id="video-cancel-load" hidden>読み込みを中止</button></div>
      <div class="video-stage" id="video-drop"><div class="video-upload" id="video-upload"><div class="video-upload-icon"><svg><use href="#i-video"/></svg></div><h2>チェックしたい動画を追加</h2><p>ここに動画をドラッグ＆ドロップ</p><button class="primary-button" id="video-choose"><svg><use href="#i-upload"/></svg>動画ファイルを選ぶ</button><small>推奨：MP4（H.264）・WebM<br>MP4でも、映像の形式によっては再生できません。</small></div><video id="video-player" controls playsinline preload="auto" hidden></video><div class="video-crop-overlay" id="video-crop-overlay" aria-hidden="true" hidden><span>文字の読み取り範囲</span></div></div>
      <div class="video-demo-row"><button class="secondary-button" id="video-select-region" disabled>テロップをマウスで囲む</button><button class="text-button" id="video-demo">サンプル動画で試す ↗</button></div>
      <div class="video-quick-preset"><div><strong>上部の黄色い見出しを読みたいとき</strong><p>画面上部25%から金色の文字を抽出し、余白を自動で除いて読み取ります。</p></div><button class="primary-button" id="video-quick-title" disabled>上部の黄色い見出しを読む</button></div>
