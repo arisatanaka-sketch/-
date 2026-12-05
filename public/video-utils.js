@@ -27,6 +27,7 @@ export function readableOcrText(raw,confidence) {
 }
 export function assessCaption(row) {
   const reasons=[];
+  if(row.disputed)reasons.push('読み取り候補に不一致あり');
   if(row.unreadable)reasons.push('読み取り失敗：OCR原文を確認');
   if (!Number.isFinite(row.confidence) || row.confidence < 70) reasons.push('OCRスコアが70未満');
   const compact=String(row.text||'').replace(/\s/g,'');
@@ -45,7 +46,7 @@ export function videoReportCsv(captions, getFindings) {
     if (/^[\s\uFEFF]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) s = `'${s}`;
     return `"${s.replace(/"/g,'""')}"`;
   };
-  const rows = [['開始時刻','終了時刻（概算）','OCR原文（自動読取・未保証）','確認用テキスト','辞書の修正候補','OCRスコア','確認状態','読み取りの注意点']];
-  for (const c of captions) rows.push([formatVideoTime(c.time,'.'),formatVideoTime(c.end,'.'),c.raw,c.text,getFindings(c).map(f=>`${f.from} → ${f.to}`).join(' / '),Math.round(c.confidence),c.confirmed?'画像と照合済み':'未確認',assessCaption(c).reasons.join(' / ')]);
+  const rows = [['開始時刻','終了時刻（概算）','OCR原文（自動読取・未保証）','確認用テキスト','辞書の修正候補','OCRスコア','確認状態','読み取りの注意点','別の読み取り候補']];
+  for (const c of captions) rows.push([formatVideoTime(c.time,'.'),formatVideoTime(c.end,'.'),c.raw,c.text,getFindings(c).map(f=>`${f.from} → ${f.to}`).join(' / '),Math.round(c.confidence),c.confirmed?'画像と照合済み':'未確認',assessCaption(c).reasons.join(' / '),c.alternative||'']);
   return '\uFEFF' + rows.map(r=>r.map(cell).join(',')).join('\r\n');
 }

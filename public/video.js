@@ -1,8 +1,8 @@
 import { checkText, applyFindings } from './checker.js';
-import { createLocalOcrWorker } from './ocr-engine.js';
+import { createCaptionOcrWorker } from './caption-ocr.js';
 import { formatVideoTime, buildSampleTimes, videoCropRect, normalizedCaption, captionsToSrt, videoReportCsv, assessCaption, normalizeOcrText, upperTitleCrop, readableOcrText } from './video-utils.js';
 import { loadBrowserVideo } from './media-loader.js';
-import { prepareTelopCanvas, findSubtitleBand, straightenTelopCanvas } from './ocr-image.js';
+import { prepareTelopCanvas } from './ocr-image.js';
 
 export function initVideoReview({ getDictionary, onTextExport, notify }) {
   const v$ = id => document.getElementById(id);
@@ -53,27 +53,20 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     updateCrop();
   }
   function resolveFrameRegion() {
-    const base=videoCropRect(video.videoWidth,video.videoHeight,crop());
-    if(v$('video-crop-preset').value!=='auto')return base;
-    const small=document.createElement('canvas');small.width=Math.min(960,base.width);small.height=Math.max(1,Math.round(base.height*small.width/base.width));
-    const ctx=small.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,base.x,base.y,base.width,base.height,0,0,small.width,small.height);
-    const band=findSubtitleBand(ctx.getImageData(0,0,small.width,small.height));
-    if(!band)return null;
-    const scale=base.width/small.width;
-    return {x:base.x+Math.round(band.x*scale),y:base.y+Math.round(band.y*scale),width:Math.max(1,Math.round(band.width*scale)),height:Math.max(1,Math.round(band.height*scale))};
+    return videoCropRect(video.videoWidth,video.videoHeight,crop());
   }
   function updateCropPreview() {
     v$('video-crop-preview').hidden=!review.ready;
     if(!review.ready||review.busy||video.readyState<2)return;
     const rect=resolveFrameRegion();
     document.querySelector('.video-crop-canvases').hidden=!rect;
-    v$('video-auto-status').textContent=v$('video-crop-preset').value==='auto'?(rect?'下部のテロップ候補を自動検出しました':'文字の帯が見つかりません。テロップだけを手動で囲んでください。'):'';
+    v$('video-auto-status').textContent=v$('video-crop-preset').value==='auto'?(rect?'この範囲から文字の位置を個別に検出します':'文字の帯が見つかりません。テロップだけを手動で囲んでください。'):'';
     if(!rect){v$('video-crop-overlay').hidden=true;return;}
     if(v$('video-crop-preset').value==='auto'){v$('video-crop-overlay').hidden=false;Object.assign(v$('video-crop-overlay').style,{left:`${rect.x/video.videoWidth*100}%`,top:`${rect.y/video.videoHeight*100}%`,width:`${rect.width/video.videoWidth*100}%`,height:`${rect.height/video.videoHeight*100}%`});}
     const canvas=v$('video-crop-canvas');
     canvas.width=Math.min(640,rect.width);canvas.height=Math.max(1,Math.round(rect.height*canvas.width/rect.width));
     canvas.getContext('2d').drawImage(video,rect.x,rect.y,rect.width,rect.height,0,0,canvas.width,canvas.height);
-    const processed=prepareTelopCanvas(canvas,v$('video-crop-preset').value==='auto'?'fill':v$('video-ocr-color').value);
+    const processed=prepareTelopCanvas(canvas,v$('video-crop-preset').value==='auto'?'original':v$('video-ocr-color').value);
     const preview=v$('video-processed-canvas');preview.width=processed.width;preview.height=processed.height;
     preview.getContext('2d').drawImage(processed,0,0);
   }
@@ -116,7 +109,7 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     const rect = resolveFrameRegion();
     if(!rect)return null;
     const canvas=document.createElement('canvas');
-    const scale=Math.min(3,1920/rect.width);
+    const scale=Math.min(1,2560/rect.width);
     canvas.width=Math.max(1,Math.round(rect.width*scale));canvas.height=Math.max(1,Math.round(rect.height*scale));
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -135,8 +128,8 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     const rows=review.rows.filter(row=>review.filter==='all'||(review.filter==='issues'?findings(row).length>0:!row.confirmed&&assessCaption(row).needsReview));
     v$('video-captions').innerHTML=rows.length?rows.map(row=>{
       const list=findings(row), quality=assessCaption(row);
-      const emptyState=row.unreadable?'読み取り失敗：映像の模様を文字として拾った可能性があります。範囲を絞って読み取り直してください。':row.confirmed?'画像と照合済み。辞書に一致する修正候補はありません。':quality.needsReview?'OCRの読み取りが不確かです。画像と照合し、読み間違いを直してください。':'辞書の候補はありませんが、画像との照合は未完了です。';
-      return `<article class="video-caption-card" data-caption="${row.id}"><div class="video-caption-image"><button data-video-jump="${row.id}" title="この時刻の動画を見る"><img src="${row.image}" alt="${formatVideoTime(row.time,'.')} のテロップ領域"><span>▶ ${formatVideoTime(row.time,'.')}</span></button><span class="video-ocr-score ${quality.needsReview&&!row.confirmed?'low':''}">${row.confirmed?'画像と照合済み':row.unreadable?'読み取り失敗':quality.needsReview?'読み取り要確認':'画像との照合は未完了'} · OCR参考値 ${Math.round(row.confidence)}（正答率ではありません）</span></div><div class="video-caption-body"><label for="video-caption-text-${row.id}">読み取ったテロップ <span>OCRの読み間違いはここで修正</span></label><textarea id="video-caption-text-${row.id}" data-caption-edit="${row.id}" maxlength="4000" spellcheck="false" placeholder="文字を読み取れませんでした。範囲を絞って再読取するか、ここに入力してください。" ${review.busy?'disabled':''}>${safe(row.text)}</textarea>${row.unreadable?`<details class="video-raw-ocr"><summary>不確かなOCR原文を見る</summary><pre>${safe(row.raw)}</pre></details>`:''}<div class="video-caption-issues">${list.length?list.map(f=>`<div class="video-caption-issue"><span><del>${safe(f.from)}</del><span> → </span><strong>${safe(f.to)}</strong></span><div><button data-video-ignore="${row.id}" data-issue-id="${safe(f.id)}">無視</button><button data-video-apply="${row.id}" data-issue-id="${safe(f.id)}">候補を適用</button></div><small>${safe(f.reason)}</small></div>`).join(''):`<p class="video-caption-clear ${!row.confirmed?'unverified':''}">${emptyState}</p>`}</div><div class="video-confirm-row"><span>${row.confirmed?'元の画像と見比べた結果として書き出せます':'文字を見比べてから確認済みにしてください'}</span><button class="secondary-button" data-video-confirm="${row.id}" ${review.busy?'disabled':''}>${row.confirmed?'確認済み ✓（取り消す）':'画像と照合して確認済みにする'}</button></div></div></article>`;
+      const emptyState=row.unreadable?'読み取り失敗：映像の模様を文字として拾った可能性があります。範囲を絞って読み取り直してください。':row.confirmed?'画像と照合済み。辞書に一致する修正候補はありません。':row.disputed?'読み取り方によって文字が変わります。下の別候補と画像を見比べてください。':quality.needsReview?'OCRの読み取りが不確かです。画像と照合し、読み間違いを直してください。':'辞書の候補はありませんが、画像との照合は未完了です。';
+      return `<article class="video-caption-card" data-caption="${row.id}"><div class="video-caption-image"><button data-video-jump="${row.id}" title="この時刻の動画を見る"><img src="${row.image}" alt="${formatVideoTime(row.time,'.')} のテロップ領域"><span>▶ ${formatVideoTime(row.time,'.')}</span></button><span class="video-ocr-score ${quality.needsReview&&!row.confirmed?'low':''}">${row.confirmed?'画像と照合済み':row.unreadable?'読み取り失敗':quality.needsReview?'読み取り要確認':'画像との照合は未完了'} · OCR参考値 ${Math.round(row.confidence)}（正答率ではありません）</span></div><div class="video-caption-body"><label for="video-caption-text-${row.id}">読み取ったテロップ <span>OCRの読み間違いはここで修正</span></label><textarea id="video-caption-text-${row.id}" data-caption-edit="${row.id}" maxlength="4000" spellcheck="false" placeholder="文字を読み取れませんでした。範囲を絞って再読取するか、ここに入力してください。" ${review.busy?'disabled':''}>${safe(row.text)}</textarea>${row.unreadable?`<details class="video-raw-ocr"><summary>不確かなOCR原文を見る</summary><pre>${safe(row.raw)}</pre></details>`:''}${row.disputed?`<details class="video-raw-ocr"><summary>一致しなかった別の読み取り候補</summary><pre>${safe(row.alternative)}</pre></details>`:''}<div class="video-caption-issues">${list.length?list.map(f=>`<div class="video-caption-issue"><span><del>${safe(f.from)}</del><span> → </span><strong>${safe(f.to)}</strong></span><div><button data-video-ignore="${row.id}" data-issue-id="${safe(f.id)}">無視</button><button data-video-apply="${row.id}" data-issue-id="${safe(f.id)}">候補を適用</button></div><small>${safe(f.reason)}</small></div>`).join(''):`<p class="video-caption-clear ${!row.confirmed?'unverified':''}">${emptyState}</p>`}</div><div class="video-confirm-row"><span>${row.confirmed?'元の画像と見比べた結果として書き出せます':'文字を見比べてから確認済みにしてください'}</span><button class="secondary-button" data-video-confirm="${row.id}" ${review.busy?'disabled':''}>${row.confirmed?'確認済み ✓（取り消す）':'画像と照合して確認済みにする'}</button></div></div></article>`;
     }).join(''):`<div class="video-empty-review"><svg><use href="#i-video"/></svg><h3>${review.rows.length?'この条件のテロップはありません':'映像と文字を、並べてチェック。'}</h3><p>${review.rows.length?'別の表示条件で確認してみましょう。':'読み取り後に、時刻・画像・修正候補がここに並びます。'}</p></div>`;
     updateButtons();
   }
@@ -180,10 +173,10 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     review.busy=true;review.abort=new AbortController();const signal=review.abort.signal;
     video.pause();updateButtons();renderReview();v$('video-progress').hidden=false;v$('video-progress-bar').value=0;
     v$('video-progress-label').textContent='日本語OCRを準備しています…';message('動画のテロップを読み取り中です。音声は処理しません。');
-    let processed=0,last=null,recognized=0;
+    let processed=0,previousRows=[],recognized=0;
     let initialTimeout;
     try {
-      const workerPromise=createLocalOcrWorker(event=>{if(signal.aborted)return;if(processed===0&&event.status!=='recognizing text')v$('video-progress-label').textContent='日本語OCRを準備しています…';},{languages:v$('video-ocr-language').value,pageMode:v$('video-crop-preset').value==='auto'?'7':v$('video-ocr-layout').value});
+      const workerPromise=createCaptionOcrWorker(event=>{if(signal.aborted)return;if(processed===0&&event.status!=='recognizing text')v$('video-progress-label').textContent='日本語OCRを準備しています…';},{languages:v$('video-ocr-language').value,pageMode:v$('video-crop-preset').value==='auto'?'auto':v$('video-ocr-layout').value});
       workerPromise.then(worker=>{if(signal.aborted)worker.terminate();},()=>{});
       initialTimeout=setTimeout(()=>review.abort.abort(),90000);
       review.worker=await abortable(workerPromise,signal);clearTimeout(initialTimeout);
@@ -191,34 +184,25 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
         if(signal.aborted)throw abortError();
         await seekTo(times[i],signal);
         const frame=capture();
-        if(!frame){last=null;processed++;v$('video-progress-bar').value=Math.round(processed/times.length*100);v$('video-progress-label').textContent=`${i+1} / ${times.length}枚 · テロップ候補なし`;continue;}
+        if(!frame){previousRows=[];processed++;v$('video-progress-bar').value=Math.round(processed/times.length*100);v$('video-progress-label').textContent=`${i+1} / ${times.length}枚 · テロップ候補なし`;continue;}
         v$('video-progress-label').textContent=`${i+1} / ${times.length}枚 · ${formatVideoTime(times[i],'.')} を読み取り中`;
-        let result;
-        if(v$('video-crop-preset').value==='auto'){
-          let bestScore=-Infinity;
-          for(const mode of ['original','white','white-slant','fill']){
-            const candidate=await abortable(review.worker.recognize(mode==='white-slant'?straightenTelopCanvas(prepareTelopCanvas(frame.original,'white',true)):prepareTelopCanvas(frame.original,mode,true)),signal);
-            const t=candidate.data.text.trim(),lines=t.split('\n').length;
-            const score=t?(Number(candidate.data.confidence)||0)-Math.max(0,lines-2)*10-(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t)?25:0):-1000;
-            if(score>bestScore){bestScore=score;result=candidate;}
-          }
-        }else result=await abortable(review.worker.recognize(frame.canvas),signal);
+        const result=await abortable(review.worker.recognize(frame.original,{colorMode:v$('video-crop-preset').value==='auto'?'original':v$('video-ocr-color').value}),signal);
         if(signal.aborted)throw abortError();
-        const raw=result.data.text.replace(/\r/g,'').trim();
-        const text=readableOcrText(raw, result.data.confidence);
-        const nextEnd=Math.min(end,times[i]+Number(v$('video-interval').value));
-        if(raw){
+        const nextEnd=Math.min(end,times[i]+Number(v$('video-interval').value)),currentRows=[];
+        for(const region of result.data.regions){
+          const raw=region.text.replace(/\r/g,'').trim();if(!raw)continue;
+          const text=readableOcrText(raw,region.confidence),box=region.box;
+          const regionKey=JSON.stringify(crop())+':'+[box.x,box.y,box.width,box.height].map(v=>Math.round(v/20)).join(',');
+          const last=!manual&&previousRows.find(r=>normalizedCaption(r.raw)===normalizedCaption(raw)&&Math.abs(r.box.x-box.x)<Math.max(20,box.width*.2)&&Math.abs(r.box.y-box.y)<Math.max(10,box.height*.5));
           recognized++;
-          if(!manual&&last&&normalizedCaption(last.raw)===normalizedCaption(raw))last.end=nextEnd;
-          else {
-            const regionKey=JSON.stringify(crop());
-            const duplicate=manual?review.rows.find(r=>Math.abs(r.time-times[i])<.05&&r.regionKey===regionKey):null;
-            const row={id:duplicate?.id||crypto.randomUUID(),time:times[i],end:Math.max(times[i]+.001,nextEnd),raw,text,unreadable:!text,confidence:Number(result.data.confidence)||0,image:frame.image,ignored:[],confirmed:false,regionKey};
-            if(duplicate)review.rows.splice(review.rows.indexOf(duplicate),1,row);else review.rows.push(row);
-            review.rows.sort((a,b)=>a.time-b.time);
-            last=row;
-          }
-        }else last=null;
+          if(last){last.end=nextEnd;currentRows.push(last);continue;}
+          const duplicate=manual?review.rows.find(r=>Math.abs(r.time-times[i])<.05&&r.regionKey===regionKey):null;
+          const row={id:duplicate?.id||crypto.randomUUID(),time:times[i],end:Math.max(times[i]+.001,nextEnd),raw,text,unreadable:!text,confidence:Number(region.confidence)||0,image:region.image,box,disputed:region.disputed,alternative:region.alternative,ignored:[],confirmed:false,regionKey};
+          if(duplicate)review.rows.splice(review.rows.indexOf(duplicate),1,row);else review.rows.push(row);
+          currentRows.push(row);
+        }
+        previousRows=currentRows;
+        review.rows.sort((a,b)=>a.time-b.time);
         processed++;v$('video-progress-bar').value=Math.round(processed/times.length*100);
         renderReview();
       }
@@ -245,11 +229,11 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     setSelectionMode(false);
     const titleRegion=upperTitleCrop();
     for(const key of ['x','y','w','h'])v$(`video-crop-${key}`).value=titleRegion[key];
-    v$('video-crop-preset').value='custom';v$('video-ocr-language').value='jpn';v$('video-ocr-layout').value='8';v$('video-ocr-color').value='gold';
+    v$('video-crop-preset').value='custom';v$('video-ocr-language').value='jpn';v$('video-ocr-layout').value='6';v$('video-ocr-color').value='original';
     updateCrop();const time=video.currentTime;
     await scanVideo(true);
     const regionKey=JSON.stringify(titleRegion);
-    const row=review.rows.find(r=>Math.abs(r.time-time)<.05&&r.regionKey===regionKey);
+    const row=review.rows.find(r=>Math.abs(r.time-time)<.05&&r.regionKey.startsWith(regionKey+':'));
     if(row){const card=document.querySelector(`[data-caption="${row.id}"]`);card?.scrollIntoView({behavior:'smooth',block:'center'});}
   });
   v$('video-select-region').addEventListener('click',()=>setSelectionMode(!review.selecting));

@@ -52,3 +52,9 @@ test('does not present very low-confidence OCR noise as recognized caption text'
   assert.equal(readableOcrText('復 勝',90),'復勝');
   assert.equal(assessCaption({text:'',raw:'noise',confidence:8,unreadable:true}).needsReview,true);
 });
+test('a high OCR confidence does not hide disagreement or drop the other candidate from the report',()=>{
+  const row={time:0,end:1,raw:'案A',text:'案A',confidence:99,disputed:true,alternative:'案B'};
+  assert.equal(assessCaption(row).needsReview,true);
+  const csv=videoReportCsv([row],()=>[]);
+  assert.match(csv,/読み取り候補に不一致あり/);assert.match(csv,/案B/);
+});
