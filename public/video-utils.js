@@ -18,12 +18,16 @@ export function videoCropRect(width, height, crop) {
 export function upperTitleCrop() { return {x:0,y:0,w:100,h:25}; }
 export function normalizedCaption(text) { return text.replace(/\s+/g,'').trim(); }
 export function normalizeOcrText(text) {
-  // Keep the raw OCR separately. Only join spacing inserted between Japanese
-  // characters; English word spaces and line boundaries remain intact.
-  return text.replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t\u3000]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
+  // Keep the raw OCR separately. Normalize compatibility glyphs and join
+  // Japanese character spacing; English word spaces and lines remain intact.
+  return text.normalize('NFKC').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t\u3000]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
+}
+export function readableOcrText(raw,confidence) {
+  return Number.isFinite(confidence)&&confidence>=30?normalizeOcrText(raw):'';
 }
 export function assessCaption(row) {
   const reasons=[];
+  if(row.unreadable)reasons.push('読み取り失敗：OCR原文を確認');
   if (!Number.isFinite(row.confidence) || row.confidence < 70) reasons.push('OCRスコアが70未満');
   const compact=String(row.text||'').replace(/\s/g,'');
   const latin=(compact.match(/[A-Za-z]/g)||[]).length;

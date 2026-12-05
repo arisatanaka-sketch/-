@@ -1,4 +1,4 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -25,5 +25,12 @@ const html = template
 if (/src="\//.test(html) || /href="\/(?!\/)/.test(html) || /@import/.test(html)) throw new Error('Standalone output still has external asset dependencies');
 await mkdir(path.join(root, 'dist'), { recursive: true });
 await writeFile(path.join(root, 'dist', 'keiba-proof.html'), html);
-await writeFile(path.join(root, 'dist', 'index.html'), html);
+// The hosted app starts without downloading the language models. The portable
+// download remains self-contained, while web workers fetch local assets on use.
+const webHtml=template.replace(/(href|src)="\/(?!\/)/g,(_,attribute)=>`${attribute}="./`);
+await writeFile(path.join(root, 'dist', 'index.html'), webHtml);
+const webFiles=['app.js','checker.js','video-utils.js','media-loader.js','ocr-image.js','ocr-engine.js','video.js','style.css','favicon.svg','demo.mp4'];
+for(const name of webFiles)await copyFile(path.join(root,'public',name),path.join(root,'dist',name));
+await mkdir(path.join(root,'dist/vendor/ocr'),{recursive:true});
+for(const name of ['tesseract.min.js','worker.min.js','core.wasm.js','jpn.traineddata.gz','eng.traineddata.gz','TESSERACT-LICENSE.txt','CORE-LICENSE.txt','tesseract.min.js.LICENSE.txt','worker.min.js.LICENSE.txt','MODEL-NOTICES.txt'])await copyFile(path.join(root,'public/vendor/ocr',name),path.join(root,'dist/vendor/ocr',name));
 console.log('Created dist/index.html for web hosting and dist/keiba-proof.html for download.');

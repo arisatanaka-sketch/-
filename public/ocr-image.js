@@ -6,6 +6,53 @@ export function isTelopInk(r,g,b,mode) {
   return false;
 }
 
+// Locate a horizontal band of caption-sized bright strokes, ignoring large
+// solid objects such as shirts, laptops and light backgrounds.
+export function findSubtitleBand({data,width,height}) {
+  const mask=new Uint8Array(width*height),visited=new Uint8Array(mask.length),kept=new Uint8Array(mask.length);
+  for(let p=0;p<mask.length;p++){
+    const i=p*4,r=data[i],g=data[i+1],b=data[i+2];
+    mask[p]=Number((Math.min(r,g,b)>200&&Math.max(r,g,b)-Math.min(r,g,b)<55)||isTelopInk(r,g,b,'gold'));
+  }
+  const stack=new Int32Array(mask.length);
+  for(let start=0;start<mask.length;start++){
+    if(!mask[start]||visited[start])continue;
+    let head=0,tail=1,minX=width,maxX=-1,minY=height,maxY=-1;stack[0]=start;visited[start]=1;
+    while(head<tail){
+      const p=stack[head++],x=p%width,y=Math.floor(p/width);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+      for(const n of [x>0?p-1:-1,x+1<width?p+1:-1,y>0?p-width:-1,y+1<height?p+width:-1]){
+        if(n>=0&&mask[n]&&!visited[n]){visited[n]=1;stack[tail++]=n;}
+      }
+    }
+    const w=maxX-minX+1,h=maxY-minY+1;
+    if(tail<4||w<2||h<Math.max(3,height*.015)||h>height*.42||w/h>18)continue;
+    if(tail/(w*h)>.88&&w>width*.12)continue;
+    for(let i=0;i<tail;i++)kept[stack[i]]=1;
+  }
+  const counts=new Uint32Array(height);
+  for(let p=0;p<kept.length;p++)if(kept[p])counts[Math.floor(p/width)]++;
+  const threshold=Math.max(3,Math.round(width*.008)),gap=Math.max(2,Math.round(height*.015));
+  const groups=[];let begin=-1,last=-1;
+  for(let y=0;y<height;y++){
+    if(counts[y]>=threshold){if(begin<0)begin=y;last=y;}
+    if(begin>=0&&(y-last>gap||y===height-1)){groups.push([begin,last]);begin=-1;}
+  }
+  let best=null,bestScore=0;
+  for(const [top,bottom] of groups){
+    let left=width,right=-1,ink=0;
+    for(let y=top;y<=bottom;y++)for(let x=0;x<width;x++)if(kept[y*width+x]){left=Math.min(left,x);right=Math.max(right,x);ink++;}
+    const span=right-left+1,h=bottom-top+1;
+    if(span<width*.18||h>height*.5||ink<width*.08)continue;
+    const score=ink*(span/width)**2*(.8+.4*bottom/height);
+    if(score>bestScore){
+      const pad=Math.max(4,Math.round(h*.25));
+      const x=Math.max(0,left-pad),y=Math.max(0,top-pad);
+      best={x,y,width:Math.min(width,right+pad+1)-x,height:Math.min(height,bottom+pad+1)-y};bestScore=score;
+    }
+  }
+  return best;
+}
+
 export function prepareTelopCanvas(source,mode='original') {
   if(mode==='original')return source;
   const padding=24;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatVideoTime,buildSampleTimes,videoCropRect,captionsToSrt,videoReportCsv,assessCaption,normalizeOcrText} from '../public/video-utils.js';
+import {formatVideoTime,buildSampleTimes,videoCropRect,captionsToSrt,videoReportCsv,assessCaption,normalizeOcrText,readableOcrText} from '../public/video-utils.js';
 
 test('samples selected range without seeking past the end or accepting excessive work',()=>{
   assert.deepEqual(buildSampleTimes(2,4.2,1),[2,3,4]);
@@ -44,4 +44,10 @@ test('reports explicit review status rather than labeling raw OCR as corrected',
 });
 test('joins OCR spacing only between Japanese characters and preserves English and lines',()=>{
   assert.equal(normalizeOcrText('復 勝 で 勝負\nDeep Impact / 武 豊'),'復勝で勝負\nDeep Impact / 武豊');
+  assert.equal(normalizeOcrText('Ｃ②０②⑥'),'C2026');
+});
+test('does not present very low-confidence OCR noise as recognized caption text',()=>{
+  assert.equal(readableOcrText('noise 8 s 無関係な文字列',8),'');
+  assert.equal(readableOcrText('復 勝',90),'復勝');
+  assert.equal(assessCaption({text:'',raw:'noise',confidence:8,unreadable:true}).needsReview,true);
 });

@@ -8,7 +8,7 @@ const assets = {
   'tesseract.min.js': 'tesseract.js/dist/tesseract.min.js',
   'worker.min.js': 'tesseract.js/dist/worker.min.js',
   'core.wasm.js': 'tesseract.js-core/tesseract-core-lstm.wasm.js',
-  'jpn.traineddata.gz': '@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz',
+  'jpn.traineddata.gz': '@tesseract.js-data/jpn/4.0.0/jpn.traineddata.gz',
   'eng.traineddata.gz': '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
   'TESSERACT-LICENSE.txt': 'tesseract.js/LICENSE.md',
   'CORE-LICENSE.txt': 'tesseract.js-core/LICENSE',
