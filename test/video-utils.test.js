@@ -48,6 +48,7 @@ test('joins OCR spacing only between Japanese characters and preserves English a
 });
 test('does not present very low-confidence OCR noise as recognized caption text',()=>{
   assert.equal(readableOcrText('noise 8 s 無関係な文字列',8),'');
+  assert.equal(readableOcrText('低いスコアの背景認識',34),'');
   assert.equal(readableOcrText('復 勝',90),'復勝');
   assert.equal(assessCaption({text:'',raw:'noise',confidence:8,unreadable:true}).needsReview,true);
 });

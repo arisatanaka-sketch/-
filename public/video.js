@@ -2,7 +2,7 @@ import { checkText, applyFindings } from './checker.js';
 import { createLocalOcrWorker } from './ocr-engine.js';
 import { formatVideoTime, buildSampleTimes, videoCropRect, normalizedCaption, captionsToSrt, videoReportCsv, assessCaption, normalizeOcrText, upperTitleCrop, readableOcrText } from './video-utils.js';
 import { loadBrowserVideo } from './media-loader.js';
-import { prepareTelopCanvas, findSubtitleBand } from './ocr-image.js';
+import { prepareTelopCanvas, findSubtitleBand, straightenTelopCanvas } from './ocr-image.js';
 
 export function initVideoReview({ getDictionary, onTextExport, notify }) {
   const v$ = id => document.getElementById(id);
@@ -73,7 +73,7 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     const canvas=v$('video-crop-canvas');
     canvas.width=Math.min(640,rect.width);canvas.height=Math.max(1,Math.round(rect.height*canvas.width/rect.width));
     canvas.getContext('2d').drawImage(video,rect.x,rect.y,rect.width,rect.height,0,0,canvas.width,canvas.height);
-    const processed=prepareTelopCanvas(canvas,v$('video-crop-preset').value==='auto'?'white':v$('video-ocr-color').value);
+    const processed=prepareTelopCanvas(canvas,v$('video-crop-preset').value==='auto'?'fill':v$('video-ocr-color').value);
     const preview=v$('video-processed-canvas');preview.width=processed.width;preview.height=processed.height;
     preview.getContext('2d').drawImage(processed,0,0);
   }
@@ -136,7 +136,7 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
     v$('video-captions').innerHTML=rows.length?rows.map(row=>{
       const list=findings(row), quality=assessCaption(row);
       const emptyState=row.unreadable?'読み取り失敗：映像の模様を文字として拾った可能性があります。範囲を絞って読み取り直してください。':row.confirmed?'画像と照合済み。辞書に一致する修正候補はありません。':quality.needsReview?'OCRの読み取りが不確かです。画像と照合し、読み間違いを直してください。':'辞書の候補はありませんが、画像との照合は未完了です。';
-      return `<article class="video-caption-card" data-caption="${row.id}"><div class="video-caption-image"><button data-video-jump="${row.id}" title="この時刻の動画を見る"><img src="${row.image}" alt="${formatVideoTime(row.time,'.')} のテロップ領域"><span>▶ ${formatVideoTime(row.time,'.')}</span></button><span class="video-ocr-score ${quality.needsReview&&!row.confirmed?'low':''}">${row.confirmed?'画像と照合済み':row.unreadable?'読み取り失敗':quality.needsReview?'読み取り要確認':'画像との照合は未完了'} · OCRスコア ${Math.round(row.confidence)}</span></div><div class="video-caption-body"><label for="video-caption-text-${row.id}">読み取ったテロップ <span>OCRの読み間違いはここで修正</span></label><textarea id="video-caption-text-${row.id}" data-caption-edit="${row.id}" maxlength="4000" spellcheck="false" placeholder="文字を読み取れませんでした。範囲を絞って再読取するか、ここに入力してください。" ${review.busy?'disabled':''}>${safe(row.text)}</textarea>${row.unreadable?`<details class="video-raw-ocr"><summary>不確かなOCR原文を見る</summary><pre>${safe(row.raw)}</pre></details>`:''}<div class="video-caption-issues">${list.length?list.map(f=>`<div class="video-caption-issue"><span><del>${safe(f.from)}</del><span> → </span><strong>${safe(f.to)}</strong></span><div><button data-video-ignore="${row.id}" data-issue-id="${safe(f.id)}">無視</button><button data-video-apply="${row.id}" data-issue-id="${safe(f.id)}">候補を適用</button></div><small>${safe(f.reason)}</small></div>`).join(''):`<p class="video-caption-clear ${!row.confirmed?'unverified':''}">${emptyState}</p>`}</div><div class="video-confirm-row"><span>${row.confirmed?'元の画像と見比べた結果として書き出せます':'文字を見比べてから確認済みにしてください'}</span><button class="secondary-button" data-video-confirm="${row.id}" ${review.busy?'disabled':''}>${row.confirmed?'確認済み ✓（取り消す）':'画像と照合して確認済みにする'}</button></div></div></article>`;
+      return `<article class="video-caption-card" data-caption="${row.id}"><div class="video-caption-image"><button data-video-jump="${row.id}" title="この時刻の動画を見る"><img src="${row.image}" alt="${formatVideoTime(row.time,'.')} のテロップ領域"><span>▶ ${formatVideoTime(row.time,'.')}</span></button><span class="video-ocr-score ${quality.needsReview&&!row.confirmed?'low':''}">${row.confirmed?'画像と照合済み':row.unreadable?'読み取り失敗':quality.needsReview?'読み取り要確認':'画像との照合は未完了'} · OCR参考値 ${Math.round(row.confidence)}（正答率ではありません）</span></div><div class="video-caption-body"><label for="video-caption-text-${row.id}">読み取ったテロップ <span>OCRの読み間違いはここで修正</span></label><textarea id="video-caption-text-${row.id}" data-caption-edit="${row.id}" maxlength="4000" spellcheck="false" placeholder="文字を読み取れませんでした。範囲を絞って再読取するか、ここに入力してください。" ${review.busy?'disabled':''}>${safe(row.text)}</textarea>${row.unreadable?`<details class="video-raw-ocr"><summary>不確かなOCR原文を見る</summary><pre>${safe(row.raw)}</pre></details>`:''}<div class="video-caption-issues">${list.length?list.map(f=>`<div class="video-caption-issue"><span><del>${safe(f.from)}</del><span> → </span><strong>${safe(f.to)}</strong></span><div><button data-video-ignore="${row.id}" data-issue-id="${safe(f.id)}">無視</button><button data-video-apply="${row.id}" data-issue-id="${safe(f.id)}">候補を適用</button></div><small>${safe(f.reason)}</small></div>`).join(''):`<p class="video-caption-clear ${!row.confirmed?'unverified':''}">${emptyState}</p>`}</div><div class="video-confirm-row"><span>${row.confirmed?'元の画像と見比べた結果として書き出せます':'文字を見比べてから確認済みにしてください'}</span><button class="secondary-button" data-video-confirm="${row.id}" ${review.busy?'disabled':''}>${row.confirmed?'確認済み ✓（取り消す）':'画像と照合して確認済みにする'}</button></div></div></article>`;
     }).join(''):`<div class="video-empty-review"><svg><use href="#i-video"/></svg><h3>${review.rows.length?'この条件のテロップはありません':'映像と文字を、並べてチェック。'}</h3><p>${review.rows.length?'別の表示条件で確認してみましょう。':'読み取り後に、時刻・画像・修正候補がここに並びます。'}</p></div>`;
     updateButtons();
   }
@@ -196,8 +196,8 @@ export function initVideoReview({ getDictionary, onTextExport, notify }) {
         let result;
         if(v$('video-crop-preset').value==='auto'){
           let bestScore=-Infinity;
-          for(const mode of ['original','white','gold']){
-            const candidate=await abortable(review.worker.recognize(prepareTelopCanvas(frame.original,mode)),signal);
+          for(const mode of ['original','white','white-slant','fill']){
+            const candidate=await abortable(review.worker.recognize(mode==='white-slant'?straightenTelopCanvas(prepareTelopCanvas(frame.original,'white',true)):prepareTelopCanvas(frame.original,mode,true)),signal);
             const t=candidate.data.text.trim(),lines=t.split('\n').length;
             const score=t?(Number(candidate.data.confidence)||0)-Math.max(0,lines-2)*10-(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t)?25:0):-1000;
             if(score>bestScore){bestScore=score;result=candidate;}

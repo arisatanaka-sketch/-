@@ -23,7 +23,7 @@ export function normalizeOcrText(text) {
   return text.normalize('NFKC').replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[ \t\u3000]+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu,'');
 }
 export function readableOcrText(raw,confidence) {
-  return Number.isFinite(confidence)&&confidence>=30?normalizeOcrText(raw):'';
+  return Number.isFinite(confidence)&&confidence>=50?normalizeOcrText(raw):'';
 }
 export function assessCaption(row) {
   const reasons=[];

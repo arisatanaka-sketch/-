@@ -24,3 +24,19 @@ test('finds a wide subtitle band instead of a large bright object or narrow logo
 test('does not invent a text region on a blank frame',()=>{
   assert.equal(findSubtitleBand({data:new Uint8ClampedArray(80*60*4),width:80,height:60}),null);
 });
+
+test('extracts blue and pale yellow interiors while rejecting white outlines',()=>{
+  for(const [r,g,b] of [[0,80,255],[255,240,192]])assert.equal(isTelopInk(r,g,b,'fill'),true);
+  assert.equal(isTelopInk(255,255,255,'fill'),false);
+  assert.equal(isTelopInk(95,95,95,'fill'),false);
+  assert.equal(isTelopInk(0,80,255,'blue'),true);
+  assert.equal(isTelopInk(255,224,64,'blue'),false);
+});
+test('keeps a white glyph interior with its colored border and excludes a distant white panel',()=>{
+  const width=200,height=100,data=new Uint8ClampedArray(width*height*4);
+  const rect=(x,y,w,h,color)=>{for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){const i=(yy*width+xx)*4;data.set([...color,255],i);}};
+  rect(0,0,150,30,[245,245,245]);
+  for(let x=20;x<180;x+=20){rect(x,68,12,20,[0,80,255]);rect(x+2,70,8,16,[255,255,255]);}
+  const band=findSubtitleBand({data,width,height});
+  assert.ok(band);assert.ok(band.y>60);assert.ok(band.y<=68);assert.ok(band.y+band.height>=88);assert.ok(band.width>=150);
+});
